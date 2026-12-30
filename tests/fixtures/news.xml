@@ -1,0 +1,11 @@
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Local News</title>
+    <atom:link rel="self" href="https://example.org/news.xml"/>
+    <item>
+      <guid>42</guid>
+      <title>Library extends weekend hours</title>
+      <link>https://example.org/library</link>
+    </item>
+  </channel>
+</rss>
