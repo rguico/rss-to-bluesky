@@ -25,7 +25,7 @@ class FeedStore(Protocol):
     def mark_published(self, source: str, entry_id: str, bluesky_uri: str) -> None: ...
 
 
-class SQLiteStore:
+class SQLiteStore(FeedStore):
     def __init__(self, path):
         self.db = sqlite3.connect(path)
         try:
