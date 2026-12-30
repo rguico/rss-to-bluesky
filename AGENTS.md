@@ -1,14 +1,24 @@
 # Repository Guidelines
 
-This directory has no source files, build configuration, or Git history yet. The following conventions are recommendations for the first implementation of RSS to Bluesky.
-
 ## Project Structure
 
-Keep application code in `src/` and tests in `tests/`. Store small sample feeds in `tests/fixtures/`. Separate feed parsing, post formatting, and Bluesky publishing so contributors can test each step independently. Keep the decision to publish an item separate from the network request that sends it.
+Use Python 3.15 for the full suite. The reader supports 3.13+. Keep parsing in `src/feed.py`, synchronization in
+`src/sync.py`, and the FeedStore protocol and SQLite implementation in `src/storage.py`. Keep preview formatting in
+`src/formatter.py`. Keep development scripts
+in `runners/`, offline tests in `tests/`, and small sample feeds in `tests/fixtures/`. Keep downloaded responses
+in the ignored `pages/` directory. Never rely on cached files in tests.
 
 ## Development Commands
 
-No build, run, lint, or test commands are configured yet. When adding the first runnable version, document the required runtime, dependency installation, and exact commands in `README.md`. Include a local example that reads a fixture and previews the resulting post without contacting Bluesky.
+Run from the repository root. No dependency installation is required.
+
+- `python3 -m src tests/fixtures/news.xml` previews a local feed.
+- `python3 runners/sync_feed.py tests/fixtures/wordpress.xml --db demo.sqlite3` records a snapshot.
+- `python3 runners/inspect_db.py demo.sqlite3` shows article history read-only.
+- `python3 -m unittest discover -s tests -v` runs the offline suite.
+
+Keep the first successful snapshot marked skipped. Persist new entries and validators in one transaction.
+Keep formatting independent of publishing. Document new commands in `README.md`.
 
 ## Coding Style
 
@@ -16,7 +26,7 @@ Use the chosen language’s standard formatter and default indentation. Check in
 
 ## Testing
 
-Choose a test framework with the first implementation. Name tests after observable behavior, such as `skips_previously_published_entry`. Cover malformed feeds, missing fields, duplicate entries, and failed publishing attempts. Simulate Bluesky responses so the suite can run without credentials. No coverage threshold is configured.
+Use unittest and temporary SQLite files. Name tests after observable behavior, such as `skips_previously_published_entry`. Cover malformed feeds, missing fields, duplicate entries, and failed publishing attempts. Simulate Bluesky responses so the suite can run without credentials. No coverage threshold is configured.
 
 ## Commits and Pull Requests
 

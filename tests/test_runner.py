@@ -1,15 +1,17 @@
 import subprocess
 import sys
 import unittest
+import unicodedata
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class RunnerTests(unittest.TestCase):
-    def run_script(self, *args):
+    def run_script(self, *args, script="parse_feed.py"):
         return subprocess.run(
-            [sys.executable, ROOT / "runners/parse_feed.py", *args],
+            [sys.executable, ROOT / "runners" / script, *args],
             cwd=ROOT / "tests",
             capture_output=True,
             text=True,
@@ -32,3 +34,29 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("Cannot parse", result.stderr)
         self.assertNotIn("Traceback", result.stderr)
+
+    def test_sync_and_read_only_inspection(self):
+        with TemporaryDirectory() as folder:
+            db = Path(folder) / "demo.sqlite3"
+            feed = Path(folder) / "feed.xml"
+            missing = self.run_script(db, script="inspect_db.py")
+            self.assertEqual(missing.returncode, 1)
+            self.assertFalse(db.exists())
+            for fixture in ("wordpress", "news", "news"):
+                feed.write_bytes((ROOT / "tests/fixtures" / f"{fixture}.xml").read_bytes())
+                result = self.run_script(feed, "--db", db, script="sync_feed.py")
+                self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("New pending articles: 0", result.stdout)
+            before = db.read_bytes()
+            result = self.run_script(db, script="inspect_db.py")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(db.read_bytes(), before)
+            self.assertEqual(result.stdout.count("[skipped]"), 1)
+            self.assertEqual(result.stdout.count("[pending]"), 1)
+
+            if hasattr(unicodedata, "iter_graphemes"):
+                preview = self.run_script(feed, "--db", db, script="preview_posts.py")
+                self.assertEqual(preview.returncode, 0, preview.stderr)
+                self.assertIn("Library extends weekend hours", preview.stdout)
+                self.assertNotIn("Youth Insights", preview.stdout)
+                self.assertEqual(db.read_bytes(), before)

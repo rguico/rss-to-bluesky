@@ -3,3 +3,13 @@ __pycache__/
 .env
 .env.*
 pages/
+
+.idea/
+/demo
+/demo-*
+*.sqlite3
+*.sqlite3-*
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*

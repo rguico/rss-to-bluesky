@@ -4,6 +4,7 @@ import json
 import sqlite3
 from dataclasses import asdict, dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Protocol
 
 from .feed import Entry
@@ -26,7 +27,10 @@ class FeedStore(Protocol):
 
 
 class SQLiteStore(FeedStore):
-    def __init__(self, path):
+    def __init__(self, path, *, read_only=False):
+        if read_only:
+            self.db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+            return
         self.db = sqlite3.connect(path)
         try:
             self.db.executescript("""

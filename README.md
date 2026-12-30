@@ -1,6 +1,6 @@
 # RSS to Bluesky
 
-This local reader previews RSS 2.0 and Atom entries in the terminal. It never contacts Bluesky or AWS. Use Python 3.13 or newer. All dependencies are in the standard library.
+This local reader previews RSS 2.0 and Atom entries in the terminal. It never contacts Bluesky or AWS. Use Python 3.15 for all features. The reader also works on 3.13 and 3.14. All dependencies are in the standard library.
 
 ## Run locally
 
@@ -36,7 +36,8 @@ The reader accepts well-formed XML up to 4 MiB without a DTD.
 
 ## Optional live validator check
 
-Run `sh pages/check-wordpress.sh` to test the validators saved in `pages/wordpress-headers.txt`.
+Run `sh runners/check-wordpress.sh` to test the validators saved in `pages/wordpress-headers.txt`.
+On a fresh clone it first downloads the missing snapshot and headers.
 If WordPress returns updated RSS, the script tries once more with the new validators.
 It saves responses under `pages/wordpress-check.*/` and exits successfully only on HTTP 304.
 
@@ -55,15 +56,21 @@ Local files have no base URL, so entries with only relative links are skipped.
 
 ## Track articles across runs
 
-Pass the same SQLite file on each run. The database is created automatically. Try the cached feed twice offline.
+Use a disposable copy so the fixture remains unchanged. The first sync skips existing articles.
+The second reports zero new articles. Replacing the copy with another feed simulates a new ID at the same path.
 
 ```sh
-python3 -m src pages/wordpress.rss --db demo.sqlite3
-python3 -m src pages/wordpress.rss --db demo.sqlite3
+mkdir -p pages
+cp tests/fixtures/wordpress.xml pages/demo.xml
+python3 runners/sync_feed.py pages/demo.xml --db demo.sqlite3
+python3 runners/sync_feed.py pages/demo.xml --db demo.sqlite3
+cp tests/fixtures/news.xml pages/demo.xml
+python3 runners/sync_feed.py pages/demo.xml --db demo.sqlite3
+python3 runners/inspect_db.py demo.sqlite3
 ```
 
-The first successful read marks existing articles as skipped. The second reports zero new articles.
-To test a new arrival, use a copy of the feed and change one GUID between runs at the same file path.
+Inspection opens the existing database read-only. The demo should show one skipped and one pending article
+when starting with a new database.
 
 For live polling, use the same command with a URL. Omit `--watch` for one check.
 
@@ -83,3 +90,17 @@ sqlite3 demo.sqlite3 'SELECT source, status, count(*) FROM articles GROUP BY sou
 ```
 
 Without `--db`, previews keep no history after exit.
+
+## Preview Bluesky posts locally
+
+Use Python 3.15 or later for Unicode grapheme segmentation. Preview every entry in a fixture or only the
+pending articles from the SQLite demo above.
+
+```sh
+python3 runners/preview_posts.py tests/fixtures/wordpress.xml
+python3 runners/preview_posts.py pages/demo.xml --db demo.sqlite3
+```
+
+The headline is the post text, limited to 300 graphemes and 3,000 UTF-8 bytes. The link belongs to the card.
+The preview extracts plain text from the excerpt or article and suggests a thumbnail URL without downloading it.
+These commands never publish, update article status, or contact Bluesky.
