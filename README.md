@@ -104,3 +104,66 @@ python3 runners/preview_posts.py pages/demo.xml --db demo.sqlite3
 The headline is the post text, limited to 300 graphemes and 3,000 UTF-8 bytes. The link belongs to the card.
 The preview extracts plain text from the excerpt or article and suggests a thumbnail URL without downloading it.
 These commands never publish, update article status, or contact Bluesky.
+
+### Post formatting options
+
+```sh
+python3 runners/preview_posts.py tests/fixtures/wordpress.xml --author --tags --inline-link
+python3 runners/preview_posts.py tests/fixtures/wordpress.xml --json
+```
+
+The first command produces this post text.
+
+```text
+Youth Insights—How to Handle Amateur Radio Burnout
+By Katie Campbell, KE8LQR
+#HAMRadio101 #Youth
+
+https://www.onallbands.com/youth-insights-how-to-handle-amateur-radio-burnout/
+```
+
+Use any combination of these flags with local XML or pending SQLite articles.
+
+- `--author` adds a byline if it fits.
+- `--tags` converts categories to distinct hashtags and skips tags that do not fit.
+- `--inline-link` reserves space for the full URL before shortening the headline and omits the card.
+- `--json` outputs local preview fields with exact line breaks, without terminal wrapping.
+
+`src/posts.py` prepares a platform-independent `PostDraft` from a feed entry. It preserves the full title,
+cleaned description, author, categories and image URL. Each formatter implements `PostFormatter.format(draft)`
+and returns a `Preview`. Only `BlueskyFormatter` is implemented. The card is a local preview with a candidate
+image URL. No media upload, link facets or publishing requests are generated.
+
+## Publish one historical OnAllBands article locally
+
+Use Python 3.15 and the database already synced from `pages/wordpress.rss`. If starting fresh, first run
+`python3 runners/sync_feed.py pages/wordpress.rss --db demo.sqlite3`. Preview before publishing.
+
+```sh
+python3 runners/post_oldest.py
+python3 runners/post_oldest.py --publish
+```
+
+The second command posts publicly as `@onallbandsmirror.bsky.social`. Create a dedicated app password at
+[Bluesky App Passwords](https://bsky.app/settings/app-passwords) while signed into that account.
+Enter it at the hidden terminal prompt or supply `BSKY_APP_PASSWORD` through your environment.
+Keep credentials out of shell arguments and source files. The script does not load .env files.
+
+Use `--oldest-offset 1` to preview and then publish the second-oldest dated article.
+
+```sh
+python3 runners/post_oldest.py --oldest-offset 1
+python3 runners/post_oldest.py --oldest-offset 1 --publish
+```
+
+Positions start at 0 (the default) and include skipped and published articles. Ties are ordered by entry ID.
+If the selected article is already published, the runner shows its URI and stops. It never skips ahead.
+Backfilled articles can change positions, so preview again after syncing. Posts use a headline and external link card.
+
+For new posts, the runner tries the first article image selected by the formatter. Only HTTPS JPEG or PNG
+files under www.onallbands.com/wp-content/uploads/ up to 1,000,000 bytes are accepted. The image is cached
+under `pages/thumbnails/` and uploaded as a Bluesky card thumbnail. If unavailable, the card can still post
+without an image. Previews show the candidate URL without downloading it. Existing posts are never edited.
+Use the same database and source for retries. The deliveries table retains a record key and payload per account
+and GUID so a retry can look up an uncertain result. A confirmed success records the AT URI and marks the
+article published. This single-account workflow cannot detect independent posts made outside this database.

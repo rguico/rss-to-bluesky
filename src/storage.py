@@ -40,6 +40,15 @@ class SQLiteStore(FeedStore):
                     etag TEXT,
                     last_modified TEXT
                 );
+                CREATE TABLE IF NOT EXISTS deliveries (
+                    destination TEXT NOT NULL,
+                    entry_id TEXT NOT NULL,
+                    account_id TEXT NOT NULL,
+                    record_key TEXT NOT NULL,
+                    record_json TEXT NOT NULL,
+                    uri TEXT,
+                    PRIMARY KEY (destination, entry_id)
+                );
                 CREATE TABLE IF NOT EXISTS articles (
                     source TEXT NOT NULL REFERENCES feeds(source),
                     entry_id TEXT NOT NULL,
@@ -98,14 +107,76 @@ class SQLiteStore(FeedStore):
                ORDER BY published_at NULLS LAST, entry_id""",
             (source,),
         )
-        entries = []
-        for (payload,) in rows:
-            fields = json.loads(payload)
-            fields["categories"] = tuple(fields["categories"])
-            if fields["published_at"]:
-                fields["published_at"] = datetime.fromisoformat(fields["published_at"])
-            entries.append(Entry(**fields))
-        return entries
+        return [self._decode(payload) for (payload,) in rows]
+
+    @staticmethod
+    def _decode(payload):
+        fields = json.loads(payload)
+        fields["categories"] = tuple(fields["categories"])
+        if fields["published_at"]:
+            fields["published_at"] = datetime.fromisoformat(fields["published_at"])
+        return Entry(**fields)
+
+    def oldest(self, source, offset=0):
+        # Published articles keep their positions so repeating an offset cannot advance the queue.
+        if not 0 <= offset <= 2**63 - 1:
+            raise ValueError("Expected a nonnegative SQLite offset.")
+        row = self.db.execute(
+            """SELECT payload, bluesky_uri FROM articles
+               WHERE source = ? AND published_at IS NOT NULL
+               ORDER BY published_at, entry_id LIMIT 1 OFFSET ?""",
+            (source, offset),
+        ).fetchone()
+        if not row and offset:
+            raise ValueError(f"No dated article at offset {offset} for this source.")
+        if not row:
+            raise ValueError("No dated articles for this source. Sync the feed first.")
+        return self._decode(row[0]), row[1]
+
+    def delivery_uri(self, destination, entry_id):
+        row = self.db.execute(
+            "SELECT uri FROM deliveries WHERE destination = ? AND entry_id = ?",
+            (destination, entry_id),
+        ).fetchone()
+        return row[0] if row else None
+
+    def reserve_delivery(self, destination, entry_id, account_id, key, record):
+        # Commit the exact post and key before sending. Retries must reuse them.
+        with self.db:
+            inserted = self.db.execute(
+                """INSERT INTO deliveries(destination, entry_id, account_id, record_key, record_json)
+                   VALUES (?, ?, ?, ?, ?) ON CONFLICT(destination, entry_id) DO NOTHING""",
+                (destination, entry_id, account_id, key, json.dumps(record)),
+            ).rowcount
+            saved_id, saved_key, payload = self.db.execute(
+                "SELECT account_id, record_key, record_json FROM deliveries WHERE destination = ? AND entry_id = ?",
+                (destination, entry_id),
+            ).fetchone()
+            if saved_id != account_id:
+                raise ValueError("Destination account changed")
+            return saved_key, json.loads(payload), not inserted
+
+    def save_delivery_record(self, destination, entry_id, key, record):
+        # Persist the uploaded blob reference before creating the public record.
+        with self.db:
+            updated = self.db.execute(
+                """UPDATE deliveries SET record_json = ?
+                   WHERE destination = ? AND entry_id = ? AND record_key = ? AND uri IS NULL""",
+                (json.dumps(record), destination, entry_id, key),
+            )
+            if updated.rowcount != 1:
+                raise ValueError("Delivery is no longer pending")
+
+    def finish_delivery(self, destination, source, entry_id, uri):
+        with self.db:
+            self.db.execute(
+                "UPDATE deliveries SET uri = ? WHERE destination = ? AND entry_id = ?",
+                (uri, destination, entry_id),
+            )
+            self.db.execute(
+                "UPDATE articles SET status = 'published', bluesky_uri = ? WHERE source = ? AND entry_id = ?",
+                (uri, source, entry_id),
+            )
 
     def mark_published(self, source, entry_id, bluesky_uri):
         if not bluesky_uri.strip():

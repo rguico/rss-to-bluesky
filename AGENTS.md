@@ -3,9 +3,8 @@
 ## Project Structure
 
 Use Python 3.15 for the full suite. The reader supports 3.13+. Keep parsing in `src/feed.py`, synchronization in
-`src/sync.py`, and the FeedStore protocol and SQLite implementation in `src/storage.py`. Keep preview formatting in
-`src/formatter.py`. Keep development scripts
-in `runners/`, offline tests in `tests/`, and small sample feeds in `tests/fixtures/`. Keep downloaded responses
+`src/sync.py`, and the FeedStore protocol and SQLite implementation in `src/storage.py`. Keep shared drafts in
+`src/posts.py` and preview formatting in `src/formatter.py`. Keep development scripts in `runners/`, offline tests in `tests/`, and small sample feeds in `tests/fixtures/`. Keep downloaded responses
 in the ignored `pages/` directory. Never rely on cached files in tests.
 
 ## Development Commands

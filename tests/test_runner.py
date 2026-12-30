@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 import unittest
@@ -60,3 +61,14 @@ class RunnerTests(unittest.TestCase):
                 self.assertIn("Library extends weekend hours", preview.stdout)
                 self.assertNotIn("Youth Insights", preview.stdout)
                 self.assertEqual(db.read_bytes(), before)
+
+    @unittest.skipUnless(hasattr(unicodedata, "iter_graphemes"), "Previews require Python 3.15")
+    def test_json_preview_preserves_post_line_breaks(self):
+        result = self.run_script(
+            "fixtures/wordpress.xml", "--json", "--author", "--tags", "--inline-link",
+            script="preview_posts.py",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        post, = json.loads(result.stdout)
+        self.assertIn("\nBy Katie Campbell, KE8LQR\n#HAMRadio101 #Youth", post["text"])
+        self.assertTrue(post["text"].endswith("\n\n" + post["url"]))
